@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scary Monkey owner page</title>
+<style>
+:root{--bg:#0f0b12;--card:#19121f;--line:#33263f;--ink:#f5eefa;--dim:#a896b8;--gold:#f0bc4e;--pur:#8d43e0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}main{max-width:760px;margin:0 auto;padding:36px 20px 80px}
+h1{font-size:28px;margin:0 0 4px}h2{font-size:19px;margin:0 0 14px}p{color:var(--dim);margin:0 0 14px}section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin-top:20px}
+button,input,textarea{font:inherit;border-radius:10px;border:1px solid var(--line);padding:11px 16px;background:#241a2d;color:var(--ink)}button{cursor:pointer;font-weight:600}button:hover{border-color:var(--gold)}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}button:disabled{opacity:.5;cursor:default}
+.main{background:var(--pur);border-color:var(--pur)}.row{display:flex;flex-wrap:wrap;gap:10px}input,textarea{width:100%}#code{font:700 38px/1.2 ui-monospace,monospace;letter-spacing:.08em;color:var(--gold);margin:16px 0 6px;overflow-wrap:anywhere}
+ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}li:first-child{border:0}.tag{color:var(--dim)}#msg{min-height:26px;color:var(--gold);margin:14px 0 0}[hidden]{display:none!important}label{display:block;margin-bottom:8px}
+</style><main><h1>Owner page</h1><p>Scary Monkey</p><div id="msg" role="status"></div>
+<section id="in"><h2>Sign this PC in</h2><p>In the game, press Y, open Codes, then "Use codes on my PC". Type the code it shows.</p><form id="f"><label for="c">PC code</label><input id="c" autocomplete="off" autocapitalize="characters" maxlength="12"><p></p><button class="main">Sign in</button></form></section>
+<div id="app" hidden>
+<section><h2>Make a code</h2><p>Each code works once. They type it at the lab computer under REDEEM.</p><div class="row" id="ranks"></div><div id="code" hidden></div><button id="copy" hidden>Copy code</button></section>
+<section><h2>Announce to every online room</h2><form id="s"><label for="t">Your message</label><textarea id="t" rows="2" maxlength="120"></textarea><p></p><button class="main">Send</button></form></section>
+<section><h2>People with ranks</h2><ul id="list"></ul><p></p><button id="again">Refresh</button></section>
+<section><button id="out">Sign this PC out</button></section></div></main>
+<script>
+const $=i=>document.getElementById(i),WHY={slow:'Too many tries. Wait ten minutes.',bad:"That didn't work. Check it and try again.",busy:'The server is busy. Try again.',setup:"The database isn't set up on the server yet.",signin:'Sign in first.',owner:'Owner only.',peer:"An owner can't be removed here."};
+const say=t=>$('msg').textContent=t,call=async(n,b={})=>{try{const r=await(await fetch('/api/'+n,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pc:true,...b})})).json();if(!r.ok&&r.why==='signin')show(false);return r}catch{return{ok:false,why:'busy'}}};
+const show=y=>{$('in').hidden=y;$('app').hidden=!y},cap=s=>s[0].toUpperCase()+s.slice(1);
+async function people(first){const r=await call('members');if(!r.ok){if(!first)say(WHY[r.why]||WHY.bad);return false}const l=$('list');l.replaceChildren();if(!r.list.length)l.textContent='Nobody yet.';
+for(const p of r.list){const li=document.createElement('li'),a=document.createElement('span'),t=document.createElement('span'),b=document.createElement('span');a.textContent=p.name+' ';t.className='tag';t.textContent=[p.rank&&cap(p.rank),p.vip&&'VIP'].filter(Boolean).join(', ');a.append(t);b.className='row';
+for(const[w,n]of[['rank',p.rank!=='owner'&&p.rank],['vip',p.vip&&'VIP']])if(n){const k=document.createElement('button');k.textContent='Take away '+(w==='vip'?'VIP':cap(n));k.onclick=async()=>{if(!confirm(k.textContent+' from '+p.name+'?'))return;const q=await call('remove',{who:p.id,what:w});say(q.ok?'Done.':WHY[q.why]||WHY.bad);people()};b.append(k)}li.append(a,b);l.append(li)}return true}
+for(const r of['vip','staff','moderator','developer','administrator','owner']){const b=document.createElement('button');b.textContent=r==='vip'?'VIP':cap(r);if(r==='vip')b.className='main';b.onclick=async()=>{if(r==='owner'&&!confirm('An Owner can do everything you can. Make the code?'))return;b.disabled=true;const q=await call('gen',{rank:r});b.disabled=false;if(!q.ok)return say(WHY[q.why]||WHY.bad);$('code').textContent=q.code;$('code').hidden=$('copy').hidden=false;say(b.textContent+' code ready. It is only shown once.')};$('ranks').append(b)}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('code').textContent);say('Copied.')}catch{say('Select the code and copy it by hand.')}};
+$('f').onsubmit=async e=>{e.preventDefault();const r=await call('pclogin',{code:$('c').value});$('c').value='';if(!r.ok)return say(WHY[r.why]||WHY.bad);say('Signed in for 30 days.');show(true);people()};
+$('s').onsubmit=async e=>{e.preventDefault();const r=await call('say',{text:$('t').value});if(!r.ok)return say(WHY[r.why]||WHY.bad);$('t').value='';say('Sent to '+r.rooms+(r.rooms===1?' room.':' rooms.'))};
+$('again').onclick=()=>people();$('out').onclick=async()=>{await call('pclogout');show(false);say('Signed out.')};people(true).then(show);
+</script></html>
